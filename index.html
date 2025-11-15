@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-M-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ordena la Frase - Inglés A1</title>
+    <!-- 1. Cargar Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 2. Cargar la fuente Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 3. Estilos personalizados */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Animación de "sacudida" para respuestas incorrectas */
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
+          20%, 40%, 60%, 80% { transform: translateX(10px); }
+        }
+
+        .shake {
+          animation: shake 0.5s ease-in-out;
+        }
+
+        /* Estilo de los botones de palabras */
+        .word-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        
+        .word-btn:hover:not(:disabled) {
+            transform: scale(1.05);
+        }
+        
+        .word-btn:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <!-- Contenedor principal de la actividad -->
+    <div class="bg-white rounded-2xl shadow-2xl p-6 sm:p-10 max-w-3xl w-full">
+
+        <h1 class="text-3xl sm:text-4xl font-bold text-center text-indigo-700 mb-4">
+            Ordena la Frase
+        </h1>
+        <p class="text-center text-gray-600 mb-8 text-lg">
+            Haz clic en las palabras para colocarlas en el orden correcto.
+        </p>
+
+        <!-- 1. Caja de Respuestas (donde el usuario construye la frase) -->
+        <div id="answer-container" 
+             class="bg-gray-200 rounded-xl p-4 min-h-[8rem] flex flex-wrap justify-center items-center gap-3 shadow-inner">
+            <!-- Las palabras elegidas aparecerán aquí -->
+        </div>
+
+        <!-- 2. Caja de Palabras (palabras desordenadas) -->
+        <div id="words-container" 
+             class="bg-white border-2 border-dashed border-gray-300 rounded-xl p-4 mt-6 min-h-[8rem] flex flex-wrap justify-center items-center gap-3">
+            <!-- Las palabras desordenadas aparecerán aquí -->
+        </div>
+
+        <!-- 3. Botones de Control y Mensajes -->
+        <div class="mt-8">
+            <!-- Mensaje de feedback (Correcto/Incorrecto) -->
+            <div id="feedback-message" class="text-center text-xl font-semibold h-8 mb-4">
+                <!-- El feedback aparecerá aquí -->
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                <button id="check-btn" 
+                        class="w-full sm:w-auto bg-green-600 text-white font-bold py-3 px-10 rounded-lg shadow-lg transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
+                    Comprobar
+                </button>
+                <button id="next-btn" 
+                        class="w-full sm:w-auto bg-indigo-600 text-white font-bold py-3 px-10 rounded-lg shadow-lg transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                        style="display: none;">
+                    Siguiente Frase
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- 1. BANCO DE FRASES (A1, Verbo 'to be', vocabulario básico) ---
+            // Todas las frases tienen entre 6 y 8 palabras.
+            const sentenceBank = [
+                "Today is Monday the first day",
+                "My birthday is in the month of May",
+                "They are twenty years old this year",
+                "We are very happy to be here today",
+                "It is not cold it is warm today",
+                "We are not in the classroom right now",
+                "They are not from Spain but from Italy",
+                "Are you from Andalusia in southern Spain",
+                "Is today Wednesday or is it Thursday",
+                "What is your favourite month of the year",
+                "How old are you are you twenty-five",
+                "Is she your new English teacher this year",
+                "The number seven is my lucky number",
+                "She is a good student from my class",
+                "I am not tired I am very energetic",
+                "He is not my brother just my friend",
+                "Is your favourite day of the week Friday",
+                "February is the second month of the year",
+                "Those are not my books on the table"
+            ];
+
+            // --- 2. REFERENCIAS AL DOM ---
+            const wordsContainer = document.getElementById('words-container');
+            const answerContainer = document.getElementById('answer-container');
+            const checkBtn = document.getElementById('check-btn');
+            const nextBtn = document.getElementById('next-btn');
+            const feedbackMessage = document.getElementById('feedback-message');
+
+            // --- 3. ESTADO DEL JUEGO ---
+            let currentCorrectSentence = "";
+            let lastSentenceIndex = -1;
+            // Usamos objetos para manejar palabras duplicadas (ej. "is ... is")
+            let shuffledWordObjects = [];
+            let userAnswerObjects = [];
+
+            // --- 4. FUNCIONES PRINCIPALES ---
+
+            /**
+             * Algoritmo Fisher-Yates para barajar un array.
+             */
+            function shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            }
+
+            /**
+             * Carga una nueva frase aleatoria en la UI.
+             */
+            function loadNewSentence() {
+                // Resetear UI
+                feedbackMessage.textContent = "";
+                feedbackMessage.classList.remove('text-green-600', 'text-red-600');
+                nextBtn.style.display = 'none';
+                checkBtn.style.display = 'block';
+                checkBtn.disabled = false;
+                userAnswerObjects = [];
+                
+                // Elegir una frase nueva que no sea la anterior
+                let newIndex;
+                do {
+                    newIndex = Math.floor(Math.random() * sentenceBank.length);
+                } while (newIndex === lastSentenceIndex);
+                lastSentenceIndex = newIndex;
+
+                currentCorrectSentence = sentenceBank[newIndex];
+                const words = currentCorrectSentence.split(' ');
+                
+                // Crear objetos con ID único para cada palabra
+                const wordObjects = words.map((word, index) => ({ word, id: index }));
+                
+                shuffledWordObjects = shuffleArray(wordObjects);
+                
+                renderWords();
+            }
+
+            /**
+             * Dibuja los botones de palabras en sus contenedores.
+             */
+            function renderWords() {
+                wordsContainer.innerHTML = '';
+                answerContainer.innerHTML = '';
+
+                // Dibujar palabras desordenadas (azules)
+                shuffledWordObjects.forEach(obj => {
+                    wordsContainer.appendChild(createWordButton(obj, 'shuffled'));
+                });
+
+                // Dibujar palabras en la respuesta (verdes)
+                userAnswerObjects.forEach(obj => {
+                    answerContainer.appendChild(createWordButton(obj, 'answer'));
+                });
+            }
+
+            /**
+             * Crea un único botón de palabra.
+             * @param {object} obj - El objeto {word, id}
+             * @param {string} type - 'shuffled' o 'answer'
+             */
+            function createWordButton(obj, type) {
+                const btn = document.createElement('button');
+                btn.textContent = obj.word;
+                btn.dataset.id = obj.id;
+                btn.classList.add('word-btn', 'text-lg', 'font-semibold', 'py-2', 'px-4', 'rounded-lg', 'shadow-md');
+
+                if (type === 'shuffled') {
+                    // Botón azul en la caja de palabras
+                    btn.classList.add('bg-blue-500', 'text-white', 'hover:bg-blue-600');
+                    btn.addEventListener('click', moveToAnswer);
+                } else {
+                    // Botón verde en la caja de respuesta
+                    btn.classList.add('bg-green-500', 'text-white', 'hover:bg-green-600');
+                    btn.addEventListener('click', moveBackToWords);
+                }
+                return btn;
+            }
+
+            /**
+             * Mueve una palabra de la caja "desordenada" a la "respuesta".
+             */
+            function moveToAnswer(event) {
+                const id = parseInt(event.target.dataset.id);
+                const index = shuffledWordObjects.findIndex(obj => obj.id === id);
+                
+                if (index > -1) {
+                    const [wordObject] = shuffledWordObjects.splice(index, 1);
+                    userAnswerObjects.push(wordObject);
+                    renderWords();
+                }
+            }
+
+            /**
+             * Mueve una palabra de la "respuesta" de vuelta a "desordenada".
+             */
+            function moveBackToWords(event) {
+                const id = parseInt(event.target.dataset.id);
+                const index = userAnswerObjects.findIndex(obj => obj.id === id);
+
+                if (index > -1) {
+                    const [wordObject] = userAnswerObjects.splice(index, 1);
+                    shuffledWordObjects.push(wordObject); // El orden aquí no importa
+                    renderWords();
+                }
+            }
+
+            /**
+             * Comprueba si la respuesta del usuario es correcta.
+             */
+            function checkAnswer() {
+                const userAnswerString = userAnswerObjects.map(obj => obj.word).join(' ');
+                
+                if (userAnswerString === currentCorrectSentence) {
+                    // --- CORRECTO ---
+                    feedbackMessage.textContent = "¡Correcto! ¡Muy bien!";
+                    feedbackMessage.classList.add('text-green-600');
+                    feedbackMessage.classList.remove('text-red-600');
+                    
+                    nextBtn.style.display = 'block';
+                    checkBtn.style.display = 'none';
+                    
+                    // Desactivar todos los botones
+                    disableAllWordButtons(true);
+
+                } else {
+                    // --- INCORRECTO ---
+                    feedbackMessage.textContent = "Casi, pero no. ¡Inténtalo de nuevo!";
+                    feedbackMessage.classList.add('text-red-600');
+                    feedbackMessage.classList.remove('text-green-600');
+                    
+                    // Añadir animación de sacudida
+                    answerContainer.classList.add('shake');
+                    setTimeout(() => {
+                        answerContainer.classList.remove('shake');
+                    }, 500);
+                }
+            }
+            
+            /**
+             * Activa o desactiva todos los botones de palabras.
+             */
+            function disableAllWordButtons(disabled) {
+                 document.querySelectorAll('.word-btn').forEach(btn => {
+                    btn.disabled = disabled;
+                    if(disabled) {
+                        // Quitar efectos hover cuando está desactivado
+                        btn.classList.remove('hover:bg-blue-600', 'hover:bg-green-600');
+                    }
+                 });
+            }
+
+            // --- 5. INICIAR JUEGO ---
+            checkBtn.addEventListener('click', checkAnswer);
+            nextBtn.addEventListener('click', loadNewSentence);
+            
+            // Cargar la primera frase al iniciar
+            loadNewSentence();
+        });
+    </script>
+</body>
+</html>
